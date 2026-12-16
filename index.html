@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email Authentication Triage Lab</title><style>body{margin:0;background:#152033;color:#f3f5ff;font:17px/1.6 system-ui,sans-serif}main{max-width:820px;margin:auto;padding:40px 20px}header,section{padding:22px 26px;border-radius:15px;background:#1e304a;margin-bottom:20px}h1,h2{line-height:1.15}h1{font-size:clamp(2rem,6vw,3.7rem);margin:0}button,select{font:inherit;padding:8px;border-radius:8px;border:1px solid #a8d7ca;background:#152033;color:#fff}button{cursor:pointer}button:focus-visible,select:focus-visible{outline:3px solid #ffce98;outline-offset:3px}dt{font-weight:bold;color:#8fead1}dd{margin:0 0 8px}pre{white-space:pre-wrap}</style><main><header><h1>Email Authentication Triage Lab</h1><p>Review synthetic gateway verdicts and decide what deserves a closer look.</p><label for="case">Training case</label> <select id="case"><option value="pass">Routine newsletter</option><option value="fail">Invoice impersonation report</option><option value="missing">Forwarded message with missing evidence</option><option value="untrusted">Verdict from an unverified source</option></select></header><section><h2>Gateway evidence</h2><dl id="facts"></dl><label for="decision">Disposition</label> <select id="decision"><option value="review">Review for possible spoofing</option><option value="insufficient">Request trusted evidence</option><option value="pass">Authentication passed</option></select> <button id="check">Check decision</button><p id="feedback" role="status"></p></section><section><h2>Validation</h2><button id="test">Run checks</button><pre id="result" aria-live="polite"></pre></section><p>DNS, URLs, and attachments are never opened. The lab uses built-in fixtures and does not accept live messages.</p></main><script>
+const cases={
+pass:{from:'news.example',source:'Verified gateway',trusted:true,spf:'pass',dkim:'pass',dmarc:'pass'},
+fail:{from:'billing.example',source:'Verified gateway',trusted:true,spf:'pass',dkim:'fail',dmarc:'fail'},
+missing:{from:'updates.example',source:'Verified gateway',trusted:true,spf:'none',dkim:'none',dmarc:'none'},
+untrusted:{from:'team.example',source:'Unverified header',trusted:false,spf:'pass',dkim:'pass',dmarc:'pass'}
+};
+const outcomes={review:'Review for possible spoofing. Check the gateway record and confirm the business context through a known channel. SPF can pass for an identity that does not align with the displayed From domain.',insufficient:'Request trusted authentication results from the receiving gateway. Treat missing or unverified verdicts as insufficient evidence.',pass:'Authentication passed. Continue content review if the message is unexpected. An authenticated sender can still send a harmful message.'};
+function classify(item){
+  if(!item.trusted) return 'insufficient';
+  if(item.dmarc==='fail') return 'review';
+  if(item.dmarc==='pass') return 'pass';
+  return 'insufficient';
+}
+const get=id=>document.getElementById(id);
+function render(){
+  const selected=cases[get('case').value];
+  get('facts').replaceChildren();
+  for(const [label,value] of [['From domain',selected.from],['Source',selected.source],['SPF',selected.spf],['DKIM',selected.dkim],['DMARC',selected.dmarc]]){
+    const dt=document.createElement('dt');dt.textContent=label;
+    const dd=document.createElement('dd');dd.textContent=value;
+    get('facts').append(dt,dd);
+  }
+  get('feedback').textContent='';
+}
+get('case').onchange=render;
+get('check').onclick=()=>{
+  const result=classify(cases[get('case').value]);
+  get('feedback').textContent=(get('decision').value===result?'Matches analyst review. ':'Revisit the evidence. ')+outcomes[result];
+};
+get('test').onclick=()=>{
+  const checks=[['Trusted DMARC pass',cases.pass,'pass'],['SPF pass with trusted DMARC failure',cases.fail,'review'],['No DMARC verdict',cases.missing,'insufficient'],['Claimed pass from an unverified source',cases.untrusted,'insufficient'],['Temporary gateway error',{trusted:true,dmarc:'temperror'},'insufficient']];
+  get('result').textContent=checks.map(([name,item,expected])=>(classify(item)===expected?'PASS':'FAIL')+' · '+name).join('\n');
+};
+render();</script></html>
